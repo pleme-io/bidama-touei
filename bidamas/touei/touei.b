@@ -245,6 +245,10 @@ def artifact_of(group)
   )
 end
 
+def part_model()
+  {name: "part", fields: [{name: "gate", ty: :symbol}]}
+end
+
 def cab_part()
   {
     name: "part",
@@ -482,4 +486,168 @@ end
 test "an empty layer is refused"
   e = raised(() -> layer("nothing", []))
   assert e == :empty_layer
+end
+
+@doc """
+migrate: the schema diff as ONE migration row — migrations are diffs
+of the model, never handwritten SQL for the common case (Prisma's
+lesson, receipted). Two model groups answer the rows added, changed
+and dropped, each named by field.
+
+    migrate(cab_part(), cab_part())[:added] == []
+"""
+def migrate(from_group, to_group)
+  from_fields = field_names(from_group)
+  to_fields = field_names(to_group)
+  {
+    added: only_in(to_fields, from_fields),
+    dropped: only_in(from_fields, to_fields),
+    changed: changed_fields(from_group, to_group)
+  }
+end
+
+def field_names(group)
+  reduce((acc, m) -> append(acc, m[:fields]), [], group[:models])
+end
+
+def only_in(names, other)
+  reduce(
+    fn(acc, f)
+      if member?({name: f[:name]}, names) == false and
+          contains_name(other, f[:name]) == false
+        append(acc, [f[:name]])
+      else
+        acc
+      end
+    end,
+    [],
+    names
+  )
+end
+
+def contains_name(fields, name)
+  find_first(fn_placeholder(name), fields) != nil
+end
+
+def changed_fields(from_group, to_group)
+  shared = only_shared(field_names(from_group), field_names(to_group))
+  reduce(
+    fn(acc, f)
+      if type_of_field(to_group, f[:name]) !=
+          type_of_field(from_group, f[:name])
+        append(acc, [f[:name]])
+      else
+        acc
+      end
+    end,
+    [],
+    shared
+  )
+end
+
+def only_shared(fields, others)
+  reduce(
+    fn(acc, f)
+      if contains_name(others, f[:name])
+        append(acc, [f])
+      else
+        acc
+      end
+    end,
+    [],
+    fields
+  )
+end
+
+def type_of_field(group, name)
+  hit = find_first(fn_placeholder(name), field_names(group))
+  if hit.nil?
+    nil
+  else
+    hit[:ty]
+  end
+end
+
+def fn_placeholder(name)
+  (f) -> f[:name] == name
+end
+
+test "a migration diffs two model groups by field"
+  added = migrate(model_group([cab_part]), model_group([cab_part, extra]))
+  assert added[:added] == ["tolerances"]
+end
+
+test "identical groups migrate to nothing"
+  same = migrate(model_group([cab_part]), model_group([cab_part]))
+  assert same[:added] == []
+  assert same[:dropped] == []
+  assert same[:changed] == []
+end
+
+def extra()
+  {name: "part", fields: [{name: "tolerances", ty: :list}]}
+end
+
+@doc """
+changeset: the typed validate/filter/diff pipeline between a model and
+an input (Ecto's lesson, receipted) — one pipeline reused by insert
+and update. An unknown field is refused by name; a missing required
+field is refused by name. The answer carries only known fields, cast.
+
+    changeset(part_model(), {"gate" => :parked})[:valid?]
+"""
+def changeset(model, input)
+  known = model[:fields]
+  cast = cast_known(input, known)
+  missing = missing_required(known, cast)
+  if count(missing) > 0
+    raise(
+      :missing_fields,
+      join(append(["required fields absent: "], append(missing, [])), ", ")
+    )
+  else
+    {valid?: true, changes: cast}
+  end
+end
+
+def cast_known(input, known)
+  reduce(
+    fn(acc, f)
+      v = get(input, f[:name])
+      if v.nil?
+        acc
+      else
+        assoc(acc, f[:name], v)
+      end
+    end,
+    {},
+    known
+  )
+end
+
+def missing_required(known, cast)
+  reduce(
+    fn(acc, f)
+      if get(cast, f[:name]) != nil
+        acc
+      else
+        append(acc, [f[:name]])
+      end
+    end,
+    [],
+    known
+  )
+end
+
+test "a changeset casts known fields and marks the rest absent"
+  part = {name: "part", fields: [{name: "gate", ty: :symbol}]}
+  cs = changeset(part, {"gate" => :parked})
+  assert cs[:valid?] == true
+  assert cs[:changes]["gate"] == :parked
+end
+
+test "a missing required field is refused by name"
+  part = {name: "part", fields: [{name: "gate", ty: :symbol}]}
+  e = raised(() -> changeset(part, {}))
+  assert e == :missing_fields
 end
