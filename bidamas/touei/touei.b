@@ -11,7 +11,7 @@ surface in one commit.
 
 use("jisho", [:keys])
 use("kyohi", [:raised])
-use("retsu", [:find_first])
+use("retsu", %i[find_first first])
 
 @doc """
 model: the central structure — typed fields, the ONE source of truth
@@ -276,4 +276,101 @@ end
 test "an empty group is refused"
   e = raised(() -> model_group([]))
   assert e == :empty_group
+end
+
+@doc """
+dialects: the closed set of SQL render targets — a dialect is a
+PROFILE, never a parser (the compiled ORM's law: one AST, many
+renderers).
+
+    dialects() == %i[postgres sqlite duckdb]
+"""
+def dialects()
+  %i[postgres sqlite duckdb]
+end
+
+@doc """
+render: one query row as SQL text for one dialect — query-as-data
+lowered to a renderer's string, the only place SQL text is born
+(typed emission's one sanctioned mouth: the renderer, not the caller).
+
+    render(query(:select, {of: "parts"}), :sqlite) == "select * from parts"
+"""
+def render(q, dialect)
+  if member?(dialect, dialects)
+    render_row(q)
+  else
+    raise(
+      :unknown_dialect,
+      join(["dialect ", to_s(dialect), " is outside the closed set"], "")
+    )
+  end
+end
+
+def render_row(q)
+  if q[:verb] == :select
+    join(["select * from ", to_s(q[:args][:of])], "")
+  elsif q[:verb] == :filter
+    join(
+      [
+        "select * from ",
+        to_s(q[:args][:of]),
+        " where ",
+        where_text(q[:args][:where])
+      ],
+      ""
+    )
+  else
+    raise(
+      :not_rendered_yet,
+      join(["the verb ", to_s(q[:verb]), " renders at a later rung"], "")
+    )
+  end
+end
+
+def where_text(clauses)
+  parts = reduce(
+    (acc, field) -> append(acc, [compare_text(field, get(clauses, field))]),
+    [],
+    keys(clauses)
+  )
+  join(parts, " and ")
+end
+
+def compare_text(field, spec)
+  join(
+    [to_s(field), " ", to_s(operator_of(spec)), " ", to_s(value_of(spec))],
+    ""
+  )
+end
+
+def operator_of(spec)
+  word = first(keys(spec))
+  get({gt: ">", lt: "<", eq: "=", gte: ">=", lte: "<="}, word)
+end
+
+def value_of(spec)
+  get(spec, first(keys(spec)))
+end
+
+test "a select renders as SQL for every dialect"
+  q = query(:select, {of: "parts"})
+  assert render(q, :postgres) == "select * from parts"
+  assert render(q, :sqlite) == "select * from parts"
+  assert render(q, :duckdb) == "select * from parts"
+end
+
+test "a filter renders its where clause from data"
+  q = query(:filter, {of: "parts", where: {count: {gt: 3}}})
+  assert render(q, :sqlite) == "select * from parts where count > 3"
+end
+
+test "an unknown dialect is refused by name"
+  e = raised(() -> render(query(:select, {of: "p"}), :oracle))
+  assert e == :unknown_dialect
+end
+
+test "a verb the renderer does not hold names its rung"
+  e = raised(() -> render(query(:insert, {into: "p"}), :sqlite))
+  assert e == :not_rendered_yet
 end
