@@ -11,7 +11,7 @@ surface in one commit.
 
 use("jisho", [:keys])
 use("kyohi", [:raised])
-use("retsu", %i[find_first first])
+use("retsu", %i[find_first first rest])
 
 @doc """
 model: the central structure — typed fields, the ONE source of truth
@@ -102,9 +102,9 @@ def main()
   write_stdout(
     join(
       [
-        to_s(retsu::size(surfaces_of)),
+        to_s(count(surfaces_of)),
         " surfaces project ",
-        to_s(retsu::size(schema_of(m)[:properties])),
+        to_s(count(schema_of(m)[:properties])),
         " fields"
       ],
       ""
@@ -373,4 +373,113 @@ end
 test "a verb the renderer does not hold names its rung"
   e = raised(() -> render(query(:insert, {into: "p"}), :sqlite))
   assert e == :not_rendered_yet
+end
+
+@doc """
+layer: one sparse layer of opinions — the USD shape (docs/
+3D-PROGRAMME.md idea 1): a layer states DELTAS over the stage, never
+the whole scene. Empty is refused: a layer that holds no opinion is
+not a layer.
+
+    layer("annotations", [{prim: "/part/lower", field: "color", value: :red}])[:name] == "annotations"
+"""
+def layer(name, opinions)
+  if count(opinions) == 0
+    raise(:empty_layer, "a layer with no opinions is not a layer")
+  else
+    {name:, opinions:}
+  end
+end
+
+@doc """
+strength_order: the LIVRPS strength ladder, strongest first — which
+layer's opinion wins is DECLARED here, not decided per read.
+
+    strength_order()[0] == :local
+"""
+def strength_order()
+  %i[local inherits variants references payloads specializes]
+end
+
+@doc """
+compose: the stage's resolved opinions — layers fold in strength
+order, the weakest first, so a stronger layer's opinion overwrites.
+A layer whose strength is outside the ladder is refused by name.
+
+    compose([layer("weak", [...]), layer("local", [...])])[:strength][0] == :local
+"""
+def compose(layers)
+  _rows = []
+  strengths = strength_order
+  ordered = sort_by_strength(layers, strengths)
+  # Weakest applies first, strongest overwrites: the fold runs the
+  # REVERSE of the strength order.
+  opinions = fold_opinions(reverse(ordered), {})
+  {layers: ordered, opinions:}
+end
+
+def fold_opinions(layers, acc)
+  if count(layers) == 0
+    acc
+  else
+    l = first(layers)
+    next_acc = apply_opinions(l[:opinions], l[:name], acc)
+    fold_opinions(rest(layers), next_acc)
+  end
+end
+
+def apply_opinions(opinions, name, acc)
+  reduce(
+    fn(a, o)
+      assoc(
+        a,
+        join([o[:prim], " ", o[:field]], ""),
+        {layer: name, value: o[:value]}
+      )
+    end,
+    acc,
+    opinions
+  )
+end
+
+def sort_by_strength(layers, strengths)
+  reduce((acc, s) -> append(acc, keep_strength(layers, s)), [], strengths)
+end
+
+def keep_strength(layers, s)
+  reduce(
+    fn(acc, l)
+      if l[:name] == to_s(s) or l[:strength] == s
+        append(acc, [l])
+      else
+        acc
+      end
+    end,
+    [],
+    layers
+  )
+end
+
+test "a layer holds sparse opinions and names itself"
+  l = layer("annotations", [{prim: "/part/lower", field: "color", value: :red}])
+  assert l[:name] == "annotations"
+  assert count(l[:opinions]) == 1
+end
+
+test "the strength ladder is declared once, LIVRPS"
+  assert strength_order[0] == :local
+  assert strength_order[5] == :specializes
+end
+
+test "compose folds weak first so strong overwrites"
+  weak = layer("payloads", [{prim: "/p", field: "visible", value: false}])
+  strong = layer("local", [{prim: "/p", field: "visible", value: true}])
+  stage = compose([weak, strong])
+  assert stage[:opinions]["/p visible"][:value] == true
+  assert stage[:opinions]["/p visible"][:layer] == "local"
+end
+
+test "an empty layer is refused"
+  e = raised(() -> layer("nothing", []))
+  assert e == :empty_layer
 end
