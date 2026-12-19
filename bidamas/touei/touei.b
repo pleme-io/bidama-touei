@@ -187,3 +187,93 @@ test "an unknown query verb is refused by name"
   e = raised(() -> query(:truncate, {}))
   assert e == :unknown_query_verb
 end
+
+@doc """
+model_group: GROUPS of models — the artifact's full set, richer than
+any one application needs. A group can make the ENTIRE artifact
+(SEIZOUCHI § the model-group law). Empty is refused: a group of
+nothing generates nothing.
+
+    count(model_group([cab_part()])[:models]) == 1
+"""
+def model_group(models)
+  if count(models) == 0
+    raise(:empty_group, "a model group of nothing generates no artifact")
+  else
+    {models:}
+  end
+end
+
+@doc """
+subset: the application's projection — the named fields of the group's
+models, the app's runtime state. A name the group does not hold is
+refused by name: an app state the artifact cannot source is a state the
+law does not grant (the artifact is the elder).
+
+    subset(model_group([cab_part()]), ["gate"])[:fields][0][:name] == "gate"
+"""
+def subset(group, names)
+  all = reduce((acc, m) -> append(acc, m[:fields]), [], group[:models])
+  rows = reduce((acc, n) -> append(acc, [field_named(all, n)]), [], names)
+  {fields: rows}
+end
+
+def field_named(fields, name)
+  hit = find_first((f) -> f[:name] == name, fields)
+  if hit.nil?
+    raise(
+      :not_in_group,
+      join(["field ", name, " is not in the model group"], "")
+    )
+  else
+    hit
+  end
+end
+
+@doc """
+artifact_of: the generator's first rung — the group as the artifact's
+diffable rows, one row per model. The reusable libraries grow this into
+the full tatara-lisp artifact; the diff boundary starts here.
+
+    artifact_of(model_group([cab_part()]))[0][:model] == "part"
+"""
+def artifact_of(group)
+  reduce(
+    (acc, m) -> append(acc, [{model: m[:name], fields: m[:fields]}]),
+    [],
+    group[:models]
+  )
+end
+
+def cab_part()
+  {
+    name: "part",
+    fields: [
+      {name: "part", ty: :map},
+      {name: "gate", ty: :symbol},
+      {name: "controls", ty: :list}
+    ]
+  }
+end
+
+test "a group holds models and generates the artifact's rows"
+  g = model_group([cab_part])
+  assert count(g[:models]) == 1
+  assert artifact_of(g)[0][:model] == "part"
+end
+
+test "the subset projects the app's fields from the group"
+  s = subset(model_group([cab_part]), %w[gate controls])
+  assert count(s[:fields]) == 2
+  assert s[:fields][0][:name] == "gate"
+end
+
+test "a field outside the group is refused by name"
+  e = raised(() -> subset(model_group([cab_part]), ["cache"]))
+  assert e == :not_in_group
+end
+
+test "an empty group is refused"
+  e = raised(() -> model_group([]))
+  assert e == :empty_group
+end
