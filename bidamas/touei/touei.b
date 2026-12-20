@@ -6,7 +6,7 @@ generated, never hand-built beside it. A surface that carries state of
 its own is refused by name; a field on the model appears on every
 surface in one commit.
 
-    model([{name: "count", ty: :int}])[:fields][0][:name] == "count"
+    model([{name: "count", ty: :int}])[:fields][0][:name] #=> "count"
 """
 
 use("jisho", [:keys])
@@ -650,4 +650,17 @@ test "a missing required field is refused by name"
   part = {name: "part", fields: [{name: "gate", ty: :symbol}]}
   e = raised(() -> changeset(part, {}))
   assert e == :missing_fields
+end
+
+test "a field whose type moved is named, a field only one side holds is not"
+  retyped = {name: "part", fields: [{name: "gate", ty: :str}]}
+  assert changed_fields(model_group([cab_part]), model_group([retyped])) ==
+    ["gate"]
+  assert type_of_field(model_group([cab_part]), "absent").nil?
+  assert type_of_field(model_group([part_model]), "gate") == :symbol
+end
+
+test "a model's keys and the demo's summary read"
+  assert jisho_keys({count: 1}) == [:count]
+  assert main.nil?
 end
