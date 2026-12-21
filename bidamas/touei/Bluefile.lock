@@ -1,10 +1,10 @@
 {
   "schema": 1,
-  "bluefile_b3": "b3:d0ecc95898ff361d68b04ada5dd9134c8ed834cea793eda96fc96dfd310e399b",
+  "bluefile_b3": "b3:268967acdff82a6971100de1ee38b7fbef1cb9ab79e71cfc042a5e3202bc8bb2",
   "manifest": {
     "schema": 1,
     "name": "touei",
-    "version": "0.2.0",
+    "version": "0.1.1",
     "needs": {
       "jisho": "^0.1.0",
       "kyohi": "^0.1.0",

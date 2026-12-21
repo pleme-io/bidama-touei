@@ -1,4 +1,4 @@
-package("touei", "0.2.0")
+package("touei", "0.1.1")
 needs("jisho", "^0.1")
 needs("kyohi", "^0.1")
 needs("moji", "^0.1")
