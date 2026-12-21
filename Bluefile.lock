@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "bluefile_b3": "b3:f60866ae952a517079350711ca879a4a88c8868d5a3b6834b8983dbd1e9246f9",
+  "bluefile_b3": "b3:5ed2d64d1ce0bdf5be73b38abd6ddff86f47a4f6ecb41471019ec8086970e5d2",
   "manifest": {
     "schema": 1,
     "name": "bidama-touei",
@@ -15,7 +15,7 @@
     "tools": [],
     "checks": {},
     "apps": {},
-    "catalog": null
+    "catalog": "bidamas/CATALOG.md"
   },
   "sources": {}
 }
