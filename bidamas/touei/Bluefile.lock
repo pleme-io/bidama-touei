@@ -1,13 +1,14 @@
 {
   "schema": 1,
-  "bluefile_b3": "b3:3cba0d1f0843c2f4b8d2309e2ce198f9742ded1cd451eb64df4e8ec4fdb13080",
+  "bluefile_b3": "b3:d0ecc95898ff361d68b04ada5dd9134c8ed834cea793eda96fc96dfd310e399b",
   "manifest": {
     "schema": 1,
     "name": "touei",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "needs": {
       "jisho": "^0.1.0",
       "kyohi": "^0.1.0",
+      "moji": "^0.1.0",
       "retsu": "^0.1.0"
     },
     "when": "anytime",

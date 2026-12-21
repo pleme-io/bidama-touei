@@ -4,28 +4,147 @@ law) — a program's state is ONE central structure, and every access
 surface (CLI, API/REST, MCP, GraphQL, gRPC) is a PROJECTION of it,
 generated, never hand-built beside it. A surface that carries state of
 its own is refused by name; a field on the model appears on every
-surface in one commit.
+surface in one commit. The model is the versioned value chozou/teeburu
+evolves and stores and kueri queries; neither holds a second one.
 
-    model([{name: "count", ty: :int}])[:fields][0][:name] #=> "count"
+    model("count", {version: 1, entities: {}})[:version] #=> 1
 """
 
 use("jisho", [:keys])
 use("kyohi", [:raised])
-use("retsu", %i[find_first first rest])
+use("moji", [:checked])
+use("retsu", %i[find_first first rest size])
 
 @doc """
-model: the central structure — typed fields, the ONE source of truth
-every surface projects. An empty model is refused: a structure that
-holds nothing projects nothing and names nothing (the law's floor).
+types lists what a model field may be declared as.
 
-    model([{name: "count", ty: :int}])[:fields] |> size() == 1
+    first(types) #=> :uuid
 """
-def model(fields)
-  if retsu::size(fields) == 0
-    raise(:empty_model, "a model with no fields projects nothing")
+def types()
+  %i[
+    uuid
+    text
+    int
+    bigint
+    decimal
+    float
+    bool
+    timestamp
+    json
+    bytes
+    list
+    record
+    any
+  ]
+end
+
+@doc """
+field_of: a field declaration as a record: a bare type becomes `{type:}`, and nullable unless `null: false`.
+
+    field_of(:int) #=> {type: :int, null: true}
+"""
+def field_of(spec)
+  rec = if keyword?(spec)
+    {type: spec}
   else
-    {fields:}
+    checked(spec, %i[type renamed_from allow default null backfill])
   end
+  assoc(rec, :null, rec[:null] != false)
+end
+
+@doc """
+entity_whys: why one entity declaration cannot stand: a key that is not a field, an unknown type, an allow other than :destructive.
+
+    entity_whys(:order, {key: :id, fields: {id: :blob}}) #=> ["order: field id has no type blob"]
+"""
+def entity_whys(name, e)
+  fields = e[:fields] or {}
+  key_why = if get(fields, e[:key]).nil?
+    ["#{to_s(name)}: its key #{to_s(e[:key])} is not a field"]
+  else
+    []
+  end
+  field_whys = retsu::flat_map(
+    map_entries(fields),
+    fn(f)
+      rec = field_of(f[1])
+      append(
+        if member?(rec[:type], types)
+          []
+        else
+          [
+            "#{to_s(name)}: field #{to_s(first(f))} has no type #{to_s(rec[:type])}"
+          ]
+        end,
+        if rec[:allow].nil? or rec[:allow] == :destructive
+          []
+        else
+          ["#{to_s(name)}: field #{to_s(first(f))} allows only :destructive"]
+        end
+      )
+    end
+  )
+  append(key_why, field_whys)
+end
+
+@doc """
+model: a data model as a versioned value: entities with a key, typed fields, indexes and relations, and the intent a diff cannot see (`renamed_from`, `split_from`, `merged_from`, and `drop` entries with `allow: :destructive`); its hash names the version.
+
+    model("orders", {version: 1, entities: {order: {key: :id, fields: {id: :uuid}}}})[:version] #=> 1
+"""
+def model(name, spec)
+  checked(spec, %i[version entities drop])
+  v = spec[:version]
+  if not integer?(v) or v < 1
+    raise(:bad_option, "a model version is a whole number from 1")
+  end
+  declared = map_entries(spec[:entities] or {})
+  map(
+    fn(e)
+      checked(
+        e[1],
+        %i[
+          key
+          fields
+          indexes
+          relations
+          renamed_from
+          split_from
+          merged_from
+          cache
+          events
+        ]
+      )
+    end,
+    declared
+  )
+  whys = retsu::flat_map(declared, (e) -> entity_whys(first(e), e[1]))
+  if not retsu::is_empty(whys)
+    raise(:refused, join(whys, "; "), {data: whys})
+  end
+  entities = reduce(
+    fn(acc, e)
+      fields = reduce(
+        (fs, f) -> assoc(fs, first(f), field_of(f[1])),
+        {},
+        map_entries(e[1][:fields] or {})
+      )
+      assoc(acc, first(e), assoc(e[1], :fields, fields))
+    end,
+    {},
+    declared
+  )
+  m = {name:, version: v, entities:, drop: spec[:drop] or []}
+  assoc(m, :hash, version_hash(m))
+end
+
+@doc """
+version_hash: sixteen hex characters of the BLAKE3 of a model's canonical JSON, the hash a cache key and a lock pin carry.
+
+    size(chars(version_hash({version: 1}))) #=> 16
+"""
+def version_hash(m)
+  join(take(16, chars(blake3_hex(json_stringify(dissoc(m, :hash))))), "")
 end
 
 @doc """
@@ -97,7 +216,7 @@ def jisho_keys(m)
 end
 
 def main()
-  m = model([{name: "count", ty: :int}, {name: "label", ty: :str}])
+  m = {fields: [{name: "count", ty: :int}, {name: "label", ty: :str}]}
 
   write_stdout(
     join(
@@ -112,15 +231,18 @@ def main()
   )
 end
 
-test "a model carries its typed fields as the one source"
-  m = model([{name: "count", ty: :int}])
-  assert m[:fields][0][:name] == "count"
-  assert m[:fields][0][:ty] == :int
+test "a model carries its typed entities as the one source, named by its hash"
+  m = model(
+    "count",
+    {version: 1, entities: {counter: {key: :id, fields: {id: :uuid, n: :int}}}}
+  )
+  assert m[:entities][:counter][:fields][:n] == {type: :int, null: true}
+  assert m[:hash] == version_hash(m)
 end
 
 test "every kind projects; the closed set is five"
-  assert retsu::size(surface_kinds) == 5
-  assert retsu::size(surfaces_of) == 5
+  assert size(surface_kinds) == 5
+  assert size(surfaces_of) == 5
   assert surface(:graphql)[:projects] == :all
 end
 
@@ -129,13 +251,16 @@ test "an unknown surface kind is refused by name"
   assert e == :unknown_surface
 end
 
-test "an empty model is refused"
-  e = raised(() -> model([]))
-  assert e == :empty_model
+test "a model whose key is not a field or whose version is not a whole number is refused by name"
+  e = raised(
+    () -> model("m", {version: 1, entities: {t: {key: :id, fields: {x: :int}}}})
+  )
+  assert e == :refused
+  assert raised(() -> model("m", {version: 0, entities: {}})) == :bad_option
 end
 
 test "the schema seeds from the model, one property per field"
-  m = model([{name: "count", ty: :int}, {name: "label", ty: :str}])
+  m = {fields: [{name: "count", ty: :int}, {name: "label", ty: :str}]}
   assert schema_of(m)[:properties]["count"][:ty] == :int
   assert schema_of(m)[:properties]["label"][:ty] == :str
 end
@@ -144,6 +269,55 @@ test "a surface carrying state is named, never silently accepted"
   guilty = {kind: :cli, projects: :all, state: {cache: true}}
   row = no_surface_state([surface(:cli), guilty])
   assert row[:kind] == :cli
+end
+
+@doc """
+data_plane: the gate of touei's own data plane (query, render, migrate, changeset), configured off: the data plane is kueri's and chozou/teeburu's, so each word refuses by name, naming its delegate, unless `opts` sets `data_plane: true`.
+
+    data_plane(:query, {data_plane: true}) #=> true
+"""
+def data_plane(word, opts)
+  if (opts or {})[:data_plane] == true
+    true
+  else
+    raise(
+      :configured_off,
+      "touei::#{to_s(word)} is configured off; use #{get(data_plane_delegates, word)}, or pass {data_plane: true}"
+    )
+  end
+end
+
+@doc """
+data_plane_delegates: the word each touei data-plane word delegates to while it is configured off.
+
+    data_plane_delegates[:migrate] #=> "chozou/teeburu::evolve"
+"""
+def data_plane_delegates()
+  {
+    query: "kueri::dataset",
+    render: "kueri::render",
+    migrate: "chozou/teeburu::evolve",
+    changeset: "chozou/teeburu::kv_check"
+  }
+end
+
+@doc """
+ON: the options that configure touei's data plane on.
+
+    ON[:data_plane] #=> true
+"""
+ON = {data_plane: true}
+
+test "the data plane is configured off and names its delegate"
+  assert raised(() -> query(:select, {of: "parts"})) == :configured_off
+  assert raised(() -> render(query(:select, {of: "p"}, ON), :sqlite)) ==
+    :configured_off
+  assert raised(
+    () -> migrate(model_group([cab_part]), model_group([cab_part]))
+  ) == :configured_off
+  assert raised(() -> changeset(part_model, {"gate" => :parked})) ==
+    :configured_off
+  assert data_plane(:query, ON) == true
 end
 
 @doc """
@@ -163,9 +337,10 @@ query: one row of the data plane — a verb and its args as DATA, never
 a string. SQL strings are refused by name: a query the model cannot
 type is a query the law cannot project.
 
-    query(:select, {of: "parts"})[:verb] == :select
+    query(:select, {of: "parts"}, ON)[:verb] == :select
 """
-def query(verb, args)
+def query(verb, args, opts?)
+  data_plane(:query, opts)
   if member?(verb, query_verbs)
     {verb:, args:}
   else
@@ -178,13 +353,13 @@ end
 
 test "the data plane's verb set is closed and queries are data"
   assert count(query_verbs) == 9
-  q = query(:filter, {where: {count: {gt: 3}}})
+  q = query(:filter, {where: {count: {gt: 3}}}, ON)
   assert q[:verb] == :filter
   assert q[:args][:where][:count][:gt] == 3
 end
 
 test "an unknown query verb is refused by name"
-  e = raised(() -> query(:truncate, {}))
+  e = raised(() -> query(:truncate, {}, ON))
   assert e == :unknown_query_verb
 end
 
@@ -298,9 +473,10 @@ render: one query row as SQL text for one dialect — query-as-data
 lowered to a renderer's string, the only place SQL text is born
 (typed emission's one sanctioned mouth: the renderer, not the caller).
 
-    render(query(:select, {of: "parts"}), :sqlite) == "select * from parts"
+    render(query(:select, {of: "parts"}, ON), :sqlite, ON) == "select * from parts"
 """
-def render(q, dialect)
+def render(q, dialect, opts?)
+  data_plane(:render, opts)
   if member?(dialect, dialects)
     render_row(q)
   else
@@ -358,24 +534,24 @@ def value_of(spec)
 end
 
 test "a select renders as SQL for every dialect"
-  q = query(:select, {of: "parts"})
-  assert render(q, :postgres) == "select * from parts"
-  assert render(q, :sqlite) == "select * from parts"
-  assert render(q, :duckdb) == "select * from parts"
+  q = query(:select, {of: "parts"}, ON)
+  assert render(q, :postgres, ON) == "select * from parts"
+  assert render(q, :sqlite, ON) == "select * from parts"
+  assert render(q, :duckdb, ON) == "select * from parts"
 end
 
 test "a filter renders its where clause from data"
-  q = query(:filter, {of: "parts", where: {count: {gt: 3}}})
-  assert render(q, :sqlite) == "select * from parts where count > 3"
+  q = query(:filter, {of: "parts", where: {count: {gt: 3}}}, ON)
+  assert render(q, :sqlite, ON) == "select * from parts where count > 3"
 end
 
 test "an unknown dialect is refused by name"
-  e = raised(() -> render(query(:select, {of: "p"}), :oracle))
+  e = raised(() -> render(query(:select, {of: "p"}, ON), :oracle, ON))
   assert e == :unknown_dialect
 end
 
 test "a verb the renderer does not hold names its rung"
-  e = raised(() -> render(query(:insert, {into: "p"}), :sqlite))
+  e = raised(() -> render(query(:insert, {into: "p"}, ON), :sqlite, ON))
   assert e == :not_rendered_yet
 end
 
@@ -494,9 +670,10 @@ of the model, never handwritten SQL for the common case (Prisma's
 lesson, receipted). Two model groups answer the rows added, changed
 and dropped, each named by field.
 
-    migrate(cab_part(), cab_part())[:added] == []
+    migrate(model_group([cab_part()]), model_group([cab_part()]), ON)[:added] == []
 """
-def migrate(from_group, to_group)
+def migrate(from_group, to_group, opts?)
+  data_plane(:migrate, opts)
   from_fields = field_names(from_group)
   to_fields = field_names(to_group)
   {
@@ -573,12 +750,12 @@ def fn_placeholder(name)
 end
 
 test "a migration diffs two model groups by field"
-  added = migrate(model_group([cab_part]), model_group([cab_part, extra]))
+  added = migrate(model_group([cab_part]), model_group([cab_part, extra]), ON)
   assert added[:added] == ["tolerances"]
 end
 
 test "identical groups migrate to nothing"
-  same = migrate(model_group([cab_part]), model_group([cab_part]))
+  same = migrate(model_group([cab_part]), model_group([cab_part]), ON)
   assert same[:added] == []
   assert same[:dropped] == []
   assert same[:changed] == []
@@ -594,9 +771,10 @@ an input (Ecto's lesson, receipted) — one pipeline reused by insert
 and update. An unknown field is refused by name; a missing required
 field is refused by name. The answer carries only known fields, cast.
 
-    changeset(part_model(), {"gate" => :parked})[:valid?]
+    changeset(part_model(), {"gate" => :parked}, ON)[:valid?]
 """
-def changeset(model, input)
+def changeset(model, input, opts?)
+  data_plane(:changeset, opts)
   known = model[:fields]
   cast = cast_known(input, known)
   missing = missing_required(known, cast)
@@ -641,14 +819,14 @@ end
 
 test "a changeset casts known fields and marks the rest absent"
   part = {name: "part", fields: [{name: "gate", ty: :symbol}]}
-  cs = changeset(part, {"gate" => :parked})
+  cs = changeset(part, {"gate" => :parked}, ON)
   assert cs[:valid?] == true
   assert cs[:changes]["gate"] == :parked
 end
 
 test "a missing required field is refused by name"
   part = {name: "part", fields: [{name: "gate", ty: :symbol}]}
-  e = raised(() -> changeset(part, {}))
+  e = raised(() -> changeset(part, {}, ON))
   assert e == :missing_fields
 end
 
