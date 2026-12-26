@@ -1,6 +1,5 @@
 @moduledoc """
-touei: the one-model law packaged (theory/SEIZOUCHI.md § the access
-law) — a program's state is ONE central structure, and every access
+touei: the one-model law packaged — a program's state is ONE central structure, and every access
 surface (CLI, API/REST, MCP, GraphQL, gRPC) is a PROJECTION of it,
 generated, never hand-built beside it. A surface that carries state of
 its own is refused by name; a field on the model appears on every
@@ -374,7 +373,7 @@ end
 @doc """
 model_group: GROUPS of models — the artifact's full set, richer than
 any one application needs. A group can make the ENTIRE artifact
-(SEIZOUCHI § the model-group law). Empty is refused: a group of
+(a group is the whole of it). Empty is refused: a group of
 nothing generates nothing.
 
     count(model_group([cab_part])[:models]) #=> 1
@@ -959,4 +958,51 @@ end
 test "a model's keys and the demo's summary read"
   assert jisho_keys({count: 1}) == [:count]
   assert main.nil?
+end
+
+test "each configured-off word names a delegate, and every declared type stands"
+  assert keys(data_plane_delegates) == %i[changeset migrate query render]
+  assert filter(
+    (t) -> entity_whys(:e, {key: :id, fields: {id: t}}) != [],
+    types
+  ) == []
+end
+
+test "a where clause renders each comparison from its data"
+  assert render_row({verb: :filter, args: {of: "p", where: {n: {lt: 2}}}}) ==
+    "select * from p where n < 2"
+  assert where_text({a: {eq: 1}, b: {gte: 2}}) == "a = 1 and b >= 2"
+  assert compare_text(:n, {lte: 9}) == "n <= 9"
+  assert map(operator_of, [{gt: 1}, {lt: 1}, {eq: 1}]) == %w[> < =]
+  assert value_of({gt: 7}) == 7
+end
+
+test "opinions fold in the order given, and a layer of no listed strength is left out"
+  weak = {name: "payloads", opinions: [{prim: "/p", field: "on", value: 1}]}
+  strong = {name: "local", opinions: [{prim: "/p", field: "on", value: 2}]}
+  stray = {name: "stray", opinions: []}
+  assert fold_opinions([weak, strong], {})["/p on"][:value] == 2
+  assert apply_opinions(weak[:opinions], "w", {}) ==
+    {"/p on" => {layer: "w", value: 1}}
+  assert sort_by_strength([stray, weak, strong], strength_order) ==
+    [strong, weak]
+  assert keep_strength([stray, weak], :local) == []
+end
+
+test "fields are found, shared and told apart by name"
+  a = {name: "a", ty: :int}
+  b = {name: "b", ty: :int}
+  assert field_named([a, b], "b") == b
+  assert raised(() -> field_named([a], "z")) == :not_in_group
+  assert field_names({models: [{fields: [a]}, {fields: [b]}]}) == [a, b]
+  assert only_in([a, b], [a]) == ["b"]
+  assert only_shared([a, b], [b]) == [b]
+  assert [contains_name([a], "a"), contains_name([a], "b")] == [true, false]
+  assert filter(fn_placeholder("b"), [a, b]) == [b]
+end
+
+test "an input keeps its known fields, and each one it lacks is named"
+  known = [{name: "a"}, {name: "b"}]
+  assert cast_known({"b" => 2, "z" => 9}, known) == {"b" => 2}
+  assert missing_required(known, {}) == %w[a b]
 end
