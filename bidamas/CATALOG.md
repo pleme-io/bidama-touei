@@ -12,7 +12,7 @@ Computed from each package's files and its `Bluefile.lock`, never claimed; `gen/
 
 | package | docs | tests | reach | heni | conformance | model-eval |
 |---|---|---|---|---|---|---|
-| [`touei`](#touei) | 24/48 | 27 | — | — | 3/3 | — |
+| [`touei`](#touei) | 48/48 | 27 | — | — | 3/3 | — |
 
 ## touei
 
@@ -32,44 +32,44 @@ touei: the one-model law packaged (theory/SEIZOUCHI.md § the access law) — a 
 | `touei::surfaces_of` |  |  |  | surfaces_of: the derived default — every kind projects the whole model. |
 | `touei::schema_of(m)` |  |  |  | schema_of: the projection's seed — the model as a schema map, one |
 | `touei::no_surface_state(rows)` |  |  |  | no_surface_state: the law's gate — every projection row is checked: a |
-| `touei::jisho_keys(m)` |  |  |  |  |
-| `touei::main` |  |  |  |  |
+| `touei::jisho_keys(m)` |  |  |  | jisho_keys: A map's keys. |
+| `touei::main` |  |  |  | main: Prints how many surfaces project a two-field demo model. |
 | `touei::data_plane(word, opts)` |  |  |  | data_plane: the gate of touei's own data plane (query, render, migrate, changeset), configured off: the data plane is kueri's and chozou/teeburu's, so each word refuses by name, naming its delegate, unless `opts` sets `data_plane: true`. |
 | `touei::data_plane_delegates` |  |  |  | data_plane_delegates: the word each touei data-plane word delegates to while it is configured off. |
 | `touei::query_verbs` |  |  |  | query_verbs: the closed verb set of the data plane — one generalized |
 | `touei::query(verb, args, opts?)` |  |  |  | query: one row of the data plane — a verb and its args as DATA, never |
 | `touei::model_group(models)` |  |  |  | model_group: GROUPS of models — the artifact's full set, richer than |
 | `touei::subset(group, names)` |  |  |  | subset: the application's projection — the named fields of the group's |
-| `touei::field_named(fields, name)` |  |  |  |  |
+| `touei::field_named(fields, name)` |  |  |  | field_named: The field of that name; refuses one the group lacks with `:not_in_group`. |
 | `touei::artifact_of(group)` |  |  |  | artifact_of: the generator's first rung — the group as the artifact's |
-| `touei::part_model` |  |  |  |  |
-| `touei::cab_part` |  |  |  |  |
+| `touei::part_model` |  |  |  | part_model: The one-field part the examples use. |
+| `touei::cab_part` |  |  |  | cab_part: The three-field part the examples use. |
 | `touei::dialects` |  |  |  | dialects: the closed set of SQL render targets — a dialect is a |
 | `touei::render(q, dialect, opts?)` |  |  |  | render: one query row as SQL text for one dialect — query-as-data |
-| `touei::render_row(q)` |  |  |  |  |
-| `touei::where_text(clauses)` |  |  |  |  |
-| `touei::compare_text(field, spec)` |  |  |  |  |
-| `touei::operator_of(spec)` |  |  |  |  |
-| `touei::value_of(spec)` |  |  |  |  |
+| `touei::render_row(q)` |  |  |  | render_row: One query row as SQL; refuses a verb with no rendering yet with `:not_rendered_yet`. |
+| `touei::where_text(clauses)` |  |  |  | where_text: A where clause from data, its comparisons joined by `and`. |
+| `touei::compare_text(field, spec)` |  |  |  | compare_text: One comparison as SQL text. |
+| `touei::operator_of(spec)` |  |  |  | operator_of: The SQL operator a comparison names. |
+| `touei::value_of(spec)` |  |  |  | value_of: The value a comparison is against. |
 | `touei::layer(name, opinions)` |  |  |  | layer: one sparse layer of opinions — the USD shape (docs/ |
 | `touei::strength_order` |  |  |  | strength_order: the LIVRPS strength ladder, strongest first — which |
 | `touei::compose(layers)` |  | yes |  | compose: the stage's resolved opinions — layers fold in strength |
-| `touei::fold_opinions(layers, acc)` |  |  |  |  |
-| `touei::apply_opinions(opinions, name, acc)` |  |  |  |  |
-| `touei::sort_by_strength(layers, strengths)` |  |  |  |  |
-| `touei::keep_strength(layers, s)` |  |  |  |  |
+| `touei::fold_opinions(layers, acc)` |  |  |  | fold_opinions: The opinions of every layer in turn over `acc`, a later layer overwriting an earlier one. |
+| `touei::apply_opinions(opinions, name, acc)` |  |  |  | apply_opinions: One layer's opinions over `acc`, each keyed by its prim and field and naming the layer it came from. |
+| `touei::sort_by_strength(layers, strengths)` |  |  |  | sort_by_strength: Layers put in the order the strengths are listed; a layer of no listed strength is left out. |
+| `touei::keep_strength(layers, s)` |  |  |  | keep_strength: The layers of one strength. |
 | `touei::migrate(from_group, to_group, opts?)` |  |  |  | migrate: the schema diff as ONE migration row — migrations are diffs |
-| `touei::field_names(group)` |  |  |  |  |
-| `touei::only_in(names, other)` |  |  |  |  |
-| `touei::contains_name(fields, name)` |  |  |  |  |
-| `touei::changed_fields(from_group, to_group)` |  |  |  |  |
-| `touei::only_shared(fields, others)` |  |  |  |  |
-| `touei::type_of_field(group, name)` |  |  |  |  |
-| `touei::fn_placeholder(name)` |  |  |  |  |
-| `touei::extra` |  |  |  |  |
+| `touei::field_names(group)` |  |  |  | field_names: Every field of a group's models, in order. |
+| `touei::only_in(names, other)` |  |  |  | only_in: The names of the fields one list has and the other lacks. |
+| `touei::contains_name(fields, name)` |  |  |  | contains_name: Whether a field of that name is in the list. |
+| `touei::changed_fields(from_group, to_group)` |  |  |  | changed_fields: The fields two groups share whose type moved. |
+| `touei::only_shared(fields, others)` |  |  |  | only_shared: The fields whose names both lists hold. |
+| `touei::type_of_field(group, name)` |  |  |  | type_of_field: A field's type in a group, nil when the group lacks it. |
+| `touei::fn_placeholder(name)` |  |  |  | fn_placeholder: The test for a field of that name. |
+| `touei::extra` |  |  |  | extra: The part a migration test adds a field with. |
 | `touei::changeset(model, input, opts?)` |  |  |  | changeset: the typed validate/filter/diff pipeline between a model and |
-| `touei::cast_known(input, known)` |  |  |  |  |
-| `touei::missing_required(known, cast)` |  |  |  |  |
+| `touei::cast_known(input, known)` |  |  |  | cast_known: An input's values for the known fields, everything else dropped. |
+| `touei::missing_required(known, cast)` |  |  |  | missing_required: The names of the known fields an input gave no value for. |
 
 ## Names several bidamas define
 
